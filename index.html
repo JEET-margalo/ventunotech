@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Pro - 5 Channel Operations Center</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+        :root {
+            --brown-dark: #3b2a22;
+            --brown-mid: #6d4c41;
+            --brown-light: #f3efe9;
+            --accent: #c28b5d;
+            --status-posted: #2e7d32;
+            --status-process: #fbc02d;
+            --status-scheduled: #ef6c00;
+            --status-not-published: #8d6e63;
+            --ink: #2a1f1b;
+            --card: #ffffff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Space Grotesk', Arial, sans-serif;
+            background: radial-gradient(1200px 800px at 10% 0%, #fff7ef 0%, var(--brown-light) 60%, #efe6dd 100%);
+            margin: 0;
+            padding: 20px;
+            color: var(--ink);
+        }
+        .container {
+            max-width: 1300px;
+            margin: auto;
+            background: var(--card);
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+            animation: riseIn 600ms ease-out;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 25px;
+            border-bottom: 2px solid #e6ddd5;
+            padding-bottom: 10px;
+        }
+        .tab {
+            padding: 12px 25px;
+            cursor: pointer;
+            border-radius: 10px;
+            font-weight: 700;
+            background: #f5f2ee;
+            border: none;
+            transition: transform 150ms ease, background 200ms ease, box-shadow 200ms ease;
+        }
+        .tab:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,0.08); }
+        .tab.active { background: var(--brown-dark); color: white; }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 20px;
+            align-items: center;
+            background: #f9f7f4;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #efe6dd;
+            animation: fadeIn 500ms ease-out;
+        }
+        .admin-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            margin: 10px 0 18px;
+            padding: 12px;
+            border-radius: 12px;
+            background: #fbf8f5;
+            border: 1px solid #efe6dd;
+        }
+        .channel-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+        .channel-btn {
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1px solid #e5d6c9;
+            background: #fff;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform 150ms ease, background 200ms ease, box-shadow 200ms ease;
+        }
+        .channel-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,0.08); }
+        .channel-btn.active { background: var(--brown-dark); color: #fff; border-color: var(--brown-dark); }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #e8ded6; padding: 12px; text-align: left; }
+        th { background: var(--brown-mid); color: white; text-transform: uppercase; font-size: 11px; letter-spacing: 0.8px; }
+
+        .posted { background: var(--status-posted) !important; color: white; }
+        .process { background: var(--status-process) !important; color: #333; }
+        .scheduled { background: var(--status-scheduled) !important; color: white; }
+        .not-published { background: var(--status-not-published) !important; color: white; }
+
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; margin-top: 16px; }
+        .cal-day {
+            border: 1px solid #e5d6c9;
+            min-height: 150px;
+            padding: 10px;
+            border-radius: 12px;
+            background: #fff;
+            cursor: pointer;
+            overflow-y: auto;
+            transition: transform 150ms ease, box-shadow 200ms ease;
+        }
+        .cal-day:hover { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(0,0,0,0.08); }
+        .cal-entry {
+            font-size: 0.7rem;
+            padding: 4px 6px;
+            border-radius: 6px;
+            margin-bottom: 4px;
+            display: block;
+            font-weight: 700;
+            line-height: 1.2;
+            border-left: 4px solid rgba(0,0,0,0.25);
+            animation: fadeIn 300ms ease-out;
+        }
+
+        .hidden { display: none; }
+        .badge { padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; color: white; }
+        select, input {
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #d9c9bd;
+            transition: border 150ms ease, box-shadow 150ms ease;
+        }
+        select:focus, input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(194,139,93,0.2); }
+        .legend { display: flex; gap: 8px; flex-wrap: wrap; }
+        .legend-item {
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #fff;
+        }
+
+        @keyframes riseIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="tabs">
+        <button class="tab active" onclick="showView('user')">User Checklist</button>
+        <button class="tab" onclick="showView('admin')">Admin Calendar</button>
+    </div>
+
+    <div id="userSection">
+        <h2>Daily Submission Checklist</h2>
+        <div class="controls">
+            <select id="channelSelect" onchange="renderChecklist()">
+                <option value="art">Art</option>
+                <option value="tamil">Tamil</option>
+                <option value="telugu">Telugu</option>
+                <option value="yoga">Yoga</option>
+                <option value="english">English</option>
+            </select>
+            <input type="date" id="dateSelect" onchange="renderChecklist()">
+            <span id="dayIndicator" style="font-weight: bold; color: var(--brown-mid); margin-left: 10px; font-size: 1.1rem;"></span>
+        </div>
+        <table>
+            <thead>
+                <tr><th>Platform</th><th>Type</th><th>Count</th><th>Status</th><th>Notes</th></tr>
+            </thead>
+            <tbody id="checklistBody"></tbody>
+        </table>
+    </div>
+
+    <div id="adminSection" class="hidden">
+        <h2>Admin Master Overview</h2>
+        <div class="admin-controls">
+            <div class="channel-filters" id="channelFilters"></div>
+            <div class="legend">
+                <span class="legend-item posted">Posted</span>
+                <span class="legend-item scheduled">Scheduled</span>
+                <span class="legend-item process">In Process</span>
+                <span class="legend-item not-published">Not Published</span>
+            </div>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <div id="dayDetail" class="hidden" style="margin-top:30px; padding:20px; background:#f9f4ef; border-radius:12px; border:1px solid #efe6dd;">
+            <h3>Log for <span id="detailDate"></span></h3>
+            <table>
+                <thead><tr><th>Channel</th><th>Platform</th><th>Type</th><th>Status</th><th>Notes</th></tr></thead>
+                <tbody id="detailBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDqGt3pKrtxw5Rk6Y1WDpcP--bMCk_TE_U",
+  authDomain: "checklist-d4e4e.firebaseapp.com",
+  projectId: "checklist-d4e4e",
+  storageBucket: "checklist-d4e4e.firebasestorage.app",
+  messagingSenderId: "1077929449975",
+  appId: "1:1077929449975:web:8258ebef802630a41836f2",
+  measurementId: "G-WMG4NQPRNF"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const scheduleData = {
+    art: {
+        youtube: [{type: "Video", s: [1,0,1,0,1,0,0]}, {type: "Shorts", s: [1,2,1,2,1,2,2]}, {type: "Community Post", s: [1,1,1,1,1,1,1]}],
+        facebook: [{type: "Reels", s: [4,4,4,4,4,4,4]}, {type: "Carousel", s: [1,1,1,1,1,1,1]},{type: "Stories", s: [1,1,1,1,1,1,1]}, {type: "Image+Text", s: [1,1,1,1,1,1,1]}, {type: "Text Post", s: [1,1,1,1,1,1,1]}],
+        instagram: [{type: "Reel", s: [2,2,2,2,2,2,2]}, {type: "Stories", s: [1,1,1,1,1,1,1]}, {type: "Carousel", s: [1,1,1,1,1,1,1]}]
+    },
+    tamil: {
+        youtube: [{type: "Video", s: [1,1,0,1,1,0,0]}, {type: "Shorts", s: [0,0,1,0,0,1,1]}, {type: "Community Post", s: [2,2,2,2,2,2,2]}],
+        facebook: [{type: "Reels", s: [3,3,3,3,3,3,3]}, {type: "Image+Text", s: [1,1,1,1,1,1,1]}, {type: "Stories", s: [1,1,1,1,1,1,1]}],
+        instagram: [{type: "Reel", s: [1,1,1,1,1,1,1]},{type: "Stories", s: [1,1,1,1,1,1,1]}, {type: "Carousel", s: [1,1,1,1,1,1,1]}]
+    },
+    telugu: {
+        youtube: [{type: "Video", s: [1,1,1,0,1,0,0]}, {type: "Shorts", s: [0,0,0,1,0,1,1]}, {type: "Community Post", s: [2,2,2,2,2,2,2]}],
+        facebook: [{type: "Reels", s: [3,3,3,3,3,3,3]},{type: "Carousel", s: [1,1,1,1,1,1,1]}, {type: "Image+Text", s: [1,1,1,1,1,1,1]},{type: "Stories", s: [1,1,1,1,1,1,1]}],
+        instagram: [{type: "Reel", s: [1,1,1,1,1,1,1]},{type: "Stories", s: [1,1,1,1,1,1,1]},{type: "Carousel", s: [1,1,1,1,1,1,1]}]
+    },
+    yoga: {
+        youtube: [{type: "Video", s: [1,0,1,0,1,0,0]}, {type: "Shorts", s: [0,1,0,1,0,1,1]}, {type: "Community Post", s: [2,2,2,2,2,2,2]}],
+        facebook: [{type: "Reels", s: [4,4,4,4,4,4,4]}, {type: "Text Post", s: [1,1,1,1,1,1,1]},{type: "Stories", s: [1,1,1,1,1,1,1]},{type: "Carousel", s: [1,1,1,1,1,1,1]},{type: "Image+Text", s: [1,1,1,1,1,1,1]}],
+        instagram: [{type: "Reel", s: [1,1,1,1,1,1,1]}, {type: "Image+Text", s: [1,1,1,1,1,1,1]},{type: "Carousel", s: [1,1,1,1,1,1,1]}]
+    },
+    english: {
+        youtube: [{type: "Video", s: [1,0,1,0,1,0,0]}, {type: "Shorts", s: [1,1,1,1,1,1,1]}, {type: "Community Post", s: [1,1,1,1,1,1,1]}],
+        facebook: [{type: "Reels", s: [4,4,4,4,4,4,4]}, {type: "Stories", s: [1,1,1,1,1,1,1]},{type: "Carousel", s: [1,1,1,1,1,1,1]},{type: "Image+Text", s: [1,1,1,1,1,1,1]},{type: "Text Post", s: [1,1,1,1,1,1,1]}],
+        instagram: [{type: "Reel", s: [2,2,2,2,2,2,2]}, {type: "Stories", s: [1,1,1,1,1,1,1]}, {type: "Carousel", s: [1,1,1,1,1,1,1]}]
+    }
+};
+
+const statusLabel = {
+    "": "Not Set",
+    "posted": "Posted",
+    "scheduled": "Scheduled",
+    "process": "In Process",
+    "not-published": "Not Published"
+};
+
+let adminFilter = "all";
+let monthCache = { key: null, docs: [] };
+
+document.getElementById('dateSelect').valueAsDate = new Date();
+
+function getMonthKey(dateObj) {
+    return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function getDocId(ch, dateStr) {
+    return `${ch}_${dateStr}`;
+}
+
+function getTasks(ch, dateStr) {
+    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const dateObj = new Date(dateStr + "T00:00:00");
+    const dayName = days[dateObj.getDay()];
+    const indicator = document.getElementById('dayIndicator');
+    if(indicator) indicator.innerText = dayName;
+    const dayIdx = (dateObj.getDay() + 6) % 7;
+
+    let tasks = [];
+    if (!scheduleData[ch]) return [];
+
+    for (let platform in scheduleData[ch]) {
+        scheduleData[ch][platform].forEach(item => {
+            if(item.s[dayIdx] > 0) {
+                tasks.push({
+                    p: platform.toUpperCase(),
+                    t: item.type,
+                    c: item.s[dayIdx]
+                });
+            }
+        });
+    }
+    return tasks;
+}
+
+function showView(v) {
+    document.getElementById('userSection').classList.toggle('hidden', v !== 'user');
+    document.getElementById('adminSection').classList.toggle('hidden', v !== 'admin');
+    if(v === 'admin') renderCalendar();
+}
+
+async function renderChecklist() {
+    const ch = document.getElementById('channelSelect').value;
+    const date = document.getElementById('dateSelect').value;
+    if (!date) return;
+    const tasks = getTasks(ch, date);
+
+    let saved = [];
+    const ref = db.collection("checklists").doc(getDocId(ch, date));
+    const snap = await ref.get();
+    if (snap.exists) saved = snap.data().items || [];
+
+    let h = "";
+    tasks.forEach((t, i) => {
+        const s = saved[i] || { status: "", notes: "" };
+        h += `<tr>
+            <td>${t.p}</td>
+            <td>${t.t}</td>
+            <td>${t.c}</td>
+            <td>
+                <select class="${s.status}" onchange="save(${i},'status',this.value)">
+                    <option value="">-- Select Status --</option>
+                    <option value="not-published" ${s.status=='not-published'?'selected':''}>Not Published</option>
+                    <option value="posted" ${s.status=='posted'?'selected':''}>Posted</option>
+                    <option value="scheduled" ${s.status=='scheduled'?'selected':''}>Schedule Done</option>
+                    <option value="process" ${s.status=='process'?'selected':''}>On Process</option>
+                </select>
+            </td>
+            <td><input type="text" value="${s.notes}" onblur="save(${i},'notes',this.value)" placeholder="Add notes..."></td>
+        </tr>`;
+    });
+    document.getElementById('checklistBody').innerHTML = h || "<tr><td colspan='5'>No tasks.</td></tr>";
+}
+
+async function save(idx, f, v) {
+    const ch = document.getElementById('channelSelect').value;
+    const date = document.getElementById('dateSelect').value;
+    const month = date.slice(0, 7);
+
+    const ref = db.collection("checklists").doc(getDocId(ch, date));
+    const snap = await ref.get();
+    const data = snap.exists ? snap.data() : { items: [] };
+    const items = data.items || [];
+
+    while(items.length <= idx) items.push({status: "", notes: ""});
+    items[idx][f] = v;
+
+    await ref.set({ channel: ch, date, month, items }, { merge: true });
+    monthCache.key = null;
+    if(f === 'status') renderChecklist();
+}
+
+function initAdminFilters() {
+    const filters = document.getElementById('channelFilters');
+    if (!filters) return;
+
+    const channels = ["all", ...Object.keys(scheduleData)];
+    filters.innerHTML = "";
+    channels.forEach(ch => {
+        const btn = document.createElement('button');
+        btn.className = `channel-btn ${ch === adminFilter ? 'active' : ''}`;
+        btn.textContent = ch === 'all' ? 'All Channels' : ch.toUpperCase();
+        btn.onclick = () => {
+            adminFilter = ch;
+            Array.from(filters.children).forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderCalendar();
+        };
+        filters.appendChild(btn);
+    });
+}
+
+async function loadMonthDocs(dateObj) {
+    const monthKey = getMonthKey(dateObj);
+    if (monthCache.key === monthKey) return monthCache.docs;
+
+    const snapshot = await db.collection("checklists").where("month", "==", monthKey).get();
+    const docs = snapshot.docs.map(d => d.data());
+    monthCache = { key: monthKey, docs };
+    return docs;
+}
+
+async function renderCalendar() {
+    const grid = document.getElementById('calendarGrid');
+    grid.innerHTML = "";
+    const now = new Date();
+    const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+    const docs = await loadMonthDocs(now);
+
+    for (let d = 1; d <= days; d++) {
+        const ds = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+        const div = document.createElement('div');
+        div.className = 'cal-day';
+        div.innerHTML = `<strong>${d}</strong>`;
+
+        docs.forEach(doc => {
+            if (doc.date !== ds) return;
+            const ch = doc.channel;
+            if (adminFilter !== 'all' && adminFilter !== ch) return;
+            const tks = getTasks(ch, ds);
+            const dat = doc.items || [];
+            dat.forEach((it, idx) => {
+                const task = tks[idx];
+                if(!task) return;
+                if(!it.status && !it.notes) return;
+                const label = statusLabel[it.status || ""];
+                const cls = it.status || "not-published";
+                div.innerHTML += `<span class="cal-entry ${cls}">${ch.toUpperCase()}: ${task.c} ${task.t} - ${label}</span>`;
+            });
+        });
+
+        div.onclick = () => showDetail(ds);
+        grid.appendChild(div);
+    }
+}
+
+async function showDetail(date) {
+    let h = "";
+    const snapshot = await db.collection("checklists").where("date", "==", date).get();
+    snapshot.docs.forEach(docSnap => {
+        const doc = docSnap.data();
+        const ch = doc.channel;
+        if (adminFilter !== 'all' && adminFilter !== ch) return;
+        const tks = getTasks(ch, date);
+        const dat = doc.items || [];
+        dat.forEach((s, i) => {
+            if(tks[i]) {
+                const cls = s.status || "not-published";
+                const label = statusLabel[s.status || ""];
+                const note = s.notes || "-";
+                h += `<tr><td>${ch.toUpperCase()}</td><td>${tks[i].p}</td><td>${tks[i].t}</td><td><span class="badge ${cls}">${label.toUpperCase()}</span></td><td>${note}</td></tr>`;
+            }
+        });
+    });
+    document.getElementById('detailDate').innerText = date;
+    document.getElementById('detailBody').innerHTML = h || "<tr><td colspan='5'>No data.</td></tr>";
+    document.getElementById('dayDetail').classList.remove('hidden');
+}
+
+initAdminFilters();
+renderChecklist();
+</script>
+</body>
+</html>
